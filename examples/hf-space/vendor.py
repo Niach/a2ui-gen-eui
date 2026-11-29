@@ -11,9 +11,9 @@ from pathlib import Path
 OUT = Path(__file__).parent / "vendor"
 NPM = "https://registry.npmjs.org/"
 EUI = (NPM + "@exponential_app/eui/-/eui-0.22.0.tgz", "sha512",
-       "TODO: dist.integrity of the published 0.22.0")
+       "fltkkB4nGdWYqytRizARlMOWo3qH5HkC6UTP4M93Fl3jdaqj8Vk5BEQ1EOSxtTfzEd9DxhbBQ5dAShOcN43EcQ==")
 ELEMENT = (NPM + "@exponential_app/eui-element/-/eui-element-0.22.0.tgz", "sha512",
-           "TODO: dist.integrity of the published 0.22.0")
+           "PP+2VSHJqH1GiKokc4x3KEJUa0T9U68NR/vsfMimqzsAJtVZLX2jRu1QRoeZv1AgjqVXSn+WZz0xw63EkpOOtQ==")
 LUCIDE = (NPM + "lucide-static/-/lucide-static-0.544.0.tgz", "sha512",
           "2PkMTYcjQkIzYbd5u2g7UtRaNDP7dLQT107MmYBdvnZZCO3Vj0nqH6HA5AkUS2Era8D1ITb/UxrOkfdH/qN2Ag==")
 # the catalog's semantic icon names (nav-home, ui-add, …) -> lucide
