@@ -4,8 +4,8 @@ version = 4
 
 [[package]]
 name = "a2ui-express"
-version = "0.2.0"
-source = "git+https://github.com/Niach/a2ui-express-compiler-rust?rev=e97537e05088236ef987771a127011b24280e872#e97537e05088236ef987771a127011b24280e872"
+version = "0.3.0"
+source = "git+https://github.com/Niach/a2ui-express-compiler-rust?rev=92bddc0866a68e8b3903ac1278fbf434b1b73445#92bddc0866a68e8b3903ac1278fbf434b1b73445"
 dependencies = [
  "serde_json",
  "thiserror",
