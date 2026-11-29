@@ -160,19 +160,19 @@ fn style_strings_hold_the_tables_words() {
 }
 
 /// 17 of 80 ran to the 4096-token limit: a name of one character repeated, the same class defined
-/// again and again, components added without end. Every repetition is bounded now.
+/// again and again, components added without end. Every repetition is bounded now but an identifier's
+/// length: a bounded identifier lexeme is too complex for llguidance (see `tests/llguidance.rs`), so a
+/// runaway name is left to the token limit.
 #[test]
 fn repetition_is_bounded() {
     let g = Grammars::screen();
     let id = |n: usize| format!("a{}", "b".repeat(n - 1));
-    g.accept(&screen(&format!(
-        "root = Stack(children=[{0}])\n{0} = Text(text=\"x\")",
-        id(64)
-    )));
-    g.refuse(&screen(&format!(
-        "root = Stack(children=[{0}])\n{0} = Text(text=\"x\")",
-        id(65)
-    )));
+    for n in [64, 65, 200] {
+        g.accept(&screen(&format!(
+            "root = Stack(children=[{0}])\n{0} = Text(text=\"x\")",
+            id(n)
+        )));
+    }
     // the same class twice
     g.refuse(&screen(
         "style(k1, \"p8\")\nstyle(k2, \"p4\")\nstyle(k2, \"p4\")\nroot = Text(text=\"x\", s=k1)",
