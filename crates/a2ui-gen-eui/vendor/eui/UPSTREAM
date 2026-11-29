@@ -1,4 +1,4 @@
 package: @exponential_app/eui
-version: 0.21.0
-integrity: sha512-2ciWuIpSHefk+QhDGwy2O4zuc1uOTQ/rUqQ0i/yHU61+iumMIN+veQAO5wQXQmpIMoX4HmbPDSe21/D71Dlt8g==
-synced-by: scripts/sync-eui.sh 0.21.0
+version: 0.22.0
+integrity: sha512-fltkkB4nGdWYqytRizARlMOWo3qH5HkC6UTP4M93Fl3jdaqj8Vk5BEQ1EOSxtTfzEd9DxhbBQ5dAShOcN43EcQ==
+synced-by: scripts/sync-eui.sh 0.22.0

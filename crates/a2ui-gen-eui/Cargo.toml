@@ -23,7 +23,7 @@ openmp = ["llama", "llama-cpp-2/openmp"]
 download = ["dep:ureq"]
 
 [dependencies]
-# main at a2ui-express #28 (the at_exponential_express extension); 0.3.0 is not on crates.io yet
+# main at a2ui-express #28 (the at_exponential_express extension): 0.3.0 on crates.io predates it
 a2ui-express = { git = "https://github.com/Niach/a2ui-express-compiler-rust", rev = "92bddc0866a68e8b3903ac1278fbf434b1b73445" }
 async-channel = { version = "2", optional = true }
 futures-core = { version = "0.3", optional = true }
@@ -46,9 +46,6 @@ required-features = ["llama"]
 [[example]]
 name = "generate"
 required-features = ["llama"]
-
-[[example]]
-name = "grammars"
 
 [dev-dependencies]
 toktrie = "1.7.5"
