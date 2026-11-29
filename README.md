@@ -67,11 +67,13 @@ and `del($/path)`. A screen defines its classes the way the decompiler names the
 between its data and `root`. Style strings hold only the style table's words and those names. A patch may also break a
 statement over indented lines. eui's built-in catalog does not declare the extension.
 
-**Bounded, ASCII syntax.** Identifiers are `[A-Za-z_][A-Za-z0-9_]{0,63}`, so a lookalike such as `＝`, `（` or `，`
+**Bounded, ASCII syntax.** Identifiers are `[A-Za-z_][A-Za-z0-9_]*`, so a lookalike such as `＝`, `（` or `，`
 can appear only inside a string. A child may be written inline where an id goes. Every repetition has a bound
-(names, numbers, strings, list items, arguments, statements), so a model caught in a loop hits the end of the grammar
-before its token limit. `cargo run -p a2ui-gen-eui --no-default-features --example grammars -- catalog.json gen.gbnf patch.gbnf`
-writes a catalog's GBNF.
+(numbers, paths, strings, list items, arguments, statements), so a model caught in a loop hits the end of the grammar
+before its token limit. Identifiers have none: a bounded identifier lexeme pushes llguidance (vLLM's `guidance`
+backend) past its Earley item cap at the first id inside a component, so a runaway name is left to `max_tokens`.
+`cargo run -p a2ui-gen-eui --no-default-features --example grammars -- catalog.json gen.gbnf patch.gbnf` writes a
+catalog's GBNF; paths ending in `.lark` get the Lark grammar.
 
 Without the default feature `llama` the crate has no native code: prompts, grammars (`grammar::gbnf` for
 llama.cpp and vLLM, `grammar::lark` for llguidance), streaming and validation.

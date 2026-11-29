@@ -127,7 +127,7 @@ impl Layout {
 }
 
 const GBNF_TOKENS: &str = r#"
-ident ::= [A-Za-z_] [A-Za-z0-9_]{0,63}
+ident ::= [A-Za-z_] [A-Za-z0-9_]*
 string ::= "\"\"\"" tchar{0,4096} "\"\"\"" | "r\"\"\"" rtchar{0,4096} "\"\"\"" | "r\"" [^"\n]{0,4096} "\"" | "\"" char{0,4096} "\""
 rtchar ::= [^"] | "\"" [^"] | "\"\"" [^"]
 char ::= [^"\\\n] | "\\" [^\n]
@@ -137,8 +137,11 @@ path ::= "$" ("/"? [A-Za-z0-9_]{1,64} ("/" [A-Za-z0-9_]{1,64}){0,7} | "/")?
 abspath ::= "$/" | "$" ("/" [A-Za-z0-9_]{1,64}){1,8}
 "#;
 
-// Identifiers are ASCII: a lookalike (`＝`, `（`, `，`) can only stand inside a string. Lengths are bounded, so a
-// model caught in a loop cannot spend a whole reply on one name or number.
+// Identifiers are ASCII: a lookalike (`＝`, `（`, `，`) can only stand inside a string. Numbers, paths and strings
+// are bounded, so a model caught in a loop cannot spend a whole reply on one of them. Identifiers (`IDENT`,
+// `XTOKPART`) are not: a bounded identifier lexeme makes llguidance's Earley parser pass its 50,000-item step cap
+// (ParserTooComplex) at the first identifier inside a component, which vLLM answers with HTTP 500. A runaway
+// name is the reply's max-tokens budget's to stop.
 // The lexer matches greedily, so a string is one terminal for all four forms.
 const LARK_TOKENS: &str = r#"
 ident: IDENT
@@ -146,7 +149,7 @@ string: STRING
 number: NUMBER
 path: PATH
 abspath: ABSPATH
-IDENT: /[A-Za-z_][A-Za-z0-9_]{0,63}/
+IDENT: /[A-Za-z_][A-Za-z0-9_]*/
 STRING: /"""([^"\\]|\\[^\n]|"[^"\\]|""[^"\\])*"""|r"""([^"]|"[^"]|""[^"])*"""|r"[^"\n]*"|"([^"\\\n]|\\[^\n])*"/
 NUMBER: /-?[0-9]{1,20}(\.[0-9]{1,20})?([eE][-+]?[0-9]{1,3})?/
 PATH: /\$(\/?[A-Za-z0-9_]{1,64}(\/[A-Za-z0-9_]{1,64}){0,7}|\/)?/
@@ -592,14 +595,13 @@ impl<'a> Builder<'a> {
 }
 
 /// Rules `name ::= …` for an identifier (`ident`'s spelling) that is none of `words`: a trie over the
-/// words, every other character leaving it for any identifier of the length left. Lark has `&` and `~`.
+/// words, every other character leaving it for any identifier rest. Lark has `&` and `~`.
 fn ident_except(dialect: Dialect, name: &str, words: &[&str]) -> String {
     if dialect == Dialect::Lark {
         let up = name.to_uppercase();
         let not = words.iter().map(|w| lit(w)).collect::<Vec<_>>().join(" | ");
         return format!("{name} ::= {up}\n{up} ::= IDENT & ~({not})\n");
     }
-    const MAX: usize = 64;
     let first: Vec<char> = ('A'..='Z').chain('a'..='z').chain(['_']).collect();
     let rest: Vec<char> = ('0'..='9').chain(first.iter().copied()).collect();
     let mut rules = Vec::new();
@@ -628,11 +630,7 @@ fn ident_except(dialect: Dialect, name: &str, words: &[&str]) -> String {
         next.dedup();
         let class = if depth == 0 { first } else { rest };
         let others: Vec<char> = class.iter().copied().filter(|c| !next.contains(c)).collect();
-        let mut alts = vec![format!(
-            "{} [A-Za-z0-9_]{{0,{}}}",
-            char_class(&others),
-            MAX - depth - 1
-        )];
+        let mut alts = vec![format!("{} [A-Za-z0-9_]*", char_class(&others))];
         for c in next {
             let child = node(&format!("{prefix}{c}"), name, words, first, rest, rules);
             alts.push(format!("{} {child}", lit(&c.to_string())));
@@ -868,7 +866,7 @@ fn express_rules(dialect: Dialect) -> String {
         r.extend([
             ("XCLASS".into(), "/k([1-9]|[1-5][0-9]|6[0-4])/".into()),
             ("XDIGITS".into(), "/[0-9]{1,20}/".into()),
-            ("XTOKPART".into(), "/[A-Za-z][A-Za-z0-9]{0,63}/".into()),
+            ("XTOKPART".into(), "/[A-Za-z][A-Za-z0-9]*/".into()),
             ("XKTOK".into(), "/[A-Za-z0-9]{1,64}/".into()),
             ("XHEX".into(), "/#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?/".into()),
             ("XKHEX".into(), "/#[0-9a-f]{6}([0-9a-f]{2})?/".into()),
@@ -887,7 +885,7 @@ fn express_rules(dialect: Dialect) -> String {
                 "\"k\" ([1-9] | [1-5] [0-9] | \"6\" [0-4])".into(),
             ),
             ("XDIGITS".into(), "[0-9]{1,20}".into()),
-            ("XTOKPART".into(), "[A-Za-z] [A-Za-z0-9]{0,63}".into()),
+            ("XTOKPART".into(), "[A-Za-z] [A-Za-z0-9]*".into()),
             ("XKTOK".into(), "[A-Za-z0-9]{1,64}".into()),
             ("XHEX".into(), hex("[0-9a-fA-F]")),
             ("XKHEX".into(), hex("[0-9a-f]")),
