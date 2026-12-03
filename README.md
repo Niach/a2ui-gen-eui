@@ -8,7 +8,8 @@ model. Give it a request (and data), get a validated screen for the
 - Grammar-guided decoding: the grammar is generated from the catalog's JSON schema, so a reply only names
   components, properties, enum values and functions the catalog has.
 - Every reply is compiled with [`a2ui-express`](https://crates.io/crates/a2ui-express). What a grammar cannot
-  know (ids) is repaired by dropping unreachable statements, else the reply is sampled again (at most twice).
+  know (ids) is repaired by dropping unreachable statements and child ids nothing defines (never a slot or
+  template, never `root`'s last child), else the reply is sampled again (at most twice).
 - Streaming: statements and ready-to-render A2UI messages as they complete.
 - An MCP server with `generate_ui` and `refine_ui`.
 

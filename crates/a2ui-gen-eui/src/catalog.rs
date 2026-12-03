@@ -6,7 +6,7 @@ use a2ui_express::response::{ExpressParser, Part};
 use a2ui_express::schema::Catalog as Schema;
 use serde_json::Value;
 
-use crate::{Error, Result, SURFACE_ID, grammar, prompt, stream};
+use crate::{Error, Result, SURFACE_ID, grammar, prompt, prune};
 
 const EUI: &str = include_str!("../vendor/eui/catalog/core.schema.json");
 
@@ -30,7 +30,8 @@ pub struct Validated {
     pub express: String,
     /// The A2UI messages it compiles to.
     pub messages: Vec<Value>,
-    /// Ids of statements dropped because nothing reaches them from `root`.
+    /// Ids dropped by [`Catalog::validate_pruned`], each once: statements nothing reaches from `root`,
+    /// and child ids no statement defines.
     pub pruned: Vec<String>,
 }
 
@@ -126,71 +127,126 @@ impl Catalog {
 
     /// Compiles a whole reply against the catalog.
     pub fn validate(&self, reply: &str) -> Result<Vec<Value>> {
+        self.compile_reply(reply).map_err(|e| match e {
+            Rejection::Compiler(e) => Error::Invalid(e.to_string()),
+            Rejection::Reply(m) => Error::Invalid(m),
+        })
+    }
+
+    fn compile_reply(&self, reply: &str) -> std::result::Result<Vec<Value>, Rejection> {
         let reply = reply.trim();
         if !reply.starts_with("<a2ui>") || !reply.ends_with(prompt::REPLY_END) {
-            return Err(Error::Invalid(
+            return Err(Rejection::Reply(
                 "the reply is not one complete <a2ui> block".into(),
             ));
         }
         let parts = self
             .parser()
             .parse_response(reply, true)
-            .map_err(|e| Error::Invalid(e.to_string()))?;
+            .map_err(|e| Rejection::Compiler(e.error))?;
         let mut blocks = Vec::new();
         for part in parts {
             match part {
                 Part::A2ui(m) => blocks.push(m),
-                Part::Error(e) => return Err(Error::Invalid(e.to_string())),
+                Part::Error(e) => return Err(Rejection::Compiler(e)),
                 Part::Text(_) => {}
             }
         }
         match blocks.len() {
             1 if !blocks[0].is_empty() => Ok(blocks.remove(0)),
-            1 => Err(Error::Invalid("the block is empty".into())),
-            n => Err(Error::Invalid(format!("{n} blocks instead of one"))),
+            1 => Err(Rejection::Reply("the block is empty".into())),
+            n => Err(Rejection::Reply(format!("{n} blocks instead of one"))),
         }
     }
 
-    /// [`Self::validate`], first dropping the statements the compiler calls unreachable from `root`. They
-    /// never render, so dropping them changes nothing on screen; any other error is returned.
+    /// [`Self::validate`], first repairing the two tree errors whose repair changes nothing the reply
+    /// meant to show, one at a time, validating again after each:
+    /// - a component the compiler calls unreachable from `root` (either wording): its statement is
+    ///   dropped. It never renders.
+    /// - a child id no statement defines, in a `children=[…]` list: the id is dropped from the list.
+    ///   It names nothing, so nothing renders in its place.
+    ///
+    /// Each dropped id goes into [`Validated::pruned`]. Any other error is returned, and so is one of
+    /// these when the repair is not that safe: an unreachable component with no statement of its own
+    /// (an inline one), a missing id in a slot, a `_template` or a single-child property, or a
+    /// missing id that would leave `root`'s own `children` empty. A screen that dropped child ids and
+    /// is left with nothing but `root` and empty containers fails with the first error.
     pub fn validate_pruned(&self, reply: &str) -> Result<Validated> {
+        let compiler = self.parser().compiler();
         let mut express = reply.trim().to_owned();
-        let mut pruned = Vec::new();
+        let mut pruned: Vec<String> = Vec::new();
+        // Statements dropped, as opposed to child ids dropped from a list.
+        let mut statements: Vec<String> = Vec::new();
+        let mut first: Option<String> = None;
+        let mut dropped_refs = false;
         loop {
-            match self.validate(&express) {
+            let message = match self.compile_reply(&express) {
                 Ok(messages) => {
+                    if dropped_refs && !has_content(&messages) {
+                        return Err(Error::Invalid(first.expect("a drop follows an error")));
+                    }
                     return Ok(Validated {
                         express,
                         messages,
                         pruned,
                     });
                 }
-                Err(Error::Invalid(message)) => {
-                    let next = unreachable_id(&message)
-                        .or_else(|| refers_to(&message, &pruned))
-                        .and_then(|id| Some((id, stream::without_statement(&express, id)?)));
-                    let Some((id, shorter)) = next else {
-                        return Err(Error::Invalid(message));
-                    };
-                    pruned.push(id.to_owned());
-                    express = shorter;
+                Err(Rejection::Compiler(a2ui_express::Error::Validation(message))) => message,
+                Err(e) => {
+                    return Err(match e {
+                        Rejection::Compiler(e) => Error::Invalid(e.to_string()),
+                        Rejection::Reply(m) => Error::Invalid(m),
+                    });
                 }
-                Err(e) => return Err(e),
+            };
+            let full = format!("validation error: {message}");
+            first.get_or_insert_with(|| full.clone());
+            let next = if let Some(id) = prune::unreachable_id(&message) {
+                prune::without_statement(compiler, &express, id).map(|e| (id, e, true))
+            } else if let Some((parent, child)) = prune::dangling_ref(&message) {
+                if statements.iter().any(|p| p == child) {
+                    // A dropped statement's referrer: it is itself unreachable, or the dropped one
+                    // would not be.
+                    prune::without_statement(compiler, &express, parent).map(|e| (parent, e, true))
+                } else {
+                    dropped_refs = true;
+                    prune::without_child(compiler, &express, parent, child).map(|e| (child, e, false))
+                }
+            } else {
+                None
+            };
+            let Some((id, shorter, statement)) = next else {
+                return Err(Error::Invalid(full));
+            };
+            if statement {
+                statements.push(id.to_owned());
             }
+            if !pruned.iter().any(|p| p == id) {
+                pruned.push(id.to_owned());
+            }
+            express = shorter;
         }
     }
 }
 
-/// The component that refers to a dropped one. It is itself unreachable, or the dropped one would not be.
-fn refers_to<'a>(message: &'a str, pruned: &[String]) -> Option<&'a str> {
-    let (head, rest) = message.split_once("' references child '")?;
-    let child = rest.split('\'').next()?;
-    let id = &head[head.rfind("Component '")? + "Component '".len()..];
-    pruned.iter().any(|p| p == child).then_some(id)
+/// Why a reply does not compile.
+enum Rejection {
+    /// The compiler's error.
+    Compiler(a2ui_express::Error),
+    /// The reply is not one block.
+    Reply(String),
 }
 
-fn unreachable_id(message: &str) -> Option<&str> {
-    let at = message.find("' is not reachable from 'root'")?;
-    let start = message[..at].rfind("Component '")? + "Component '".len();
-    Some(&message[start..at])
+/// Whether the screen shows anything but `root` and empty containers.
+fn has_content(messages: &[Value]) -> bool {
+    messages
+        .iter()
+        .flat_map(|m| ["createSurface", "updateComponents"].map(|k| &m[k]["components"]))
+        .filter_map(Value::as_array)
+        .flatten()
+        .any(|c| {
+            c["id"] != "root"
+                && c.get("children")
+                    .is_none_or(|k| k.as_array().is_none_or(|a| !a.is_empty()))
+        })
 }
