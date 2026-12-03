@@ -134,7 +134,8 @@ pub struct Ui {
     pub express: String,
     /// The A2UI messages it compiles to.
     pub messages: Vec<Value>,
-    /// Ids of dropped statements nothing reached from `root`.
+    /// Ids [`crate::Catalog::validate_pruned`] dropped: statements nothing reached from `root`, and child ids
+    /// no statement defined.
     pub pruned: Vec<String>,
     /// Attempts it took.
     pub attempts: u32,

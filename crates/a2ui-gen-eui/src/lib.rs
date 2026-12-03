@@ -31,6 +31,7 @@ mod error;
 pub mod grammar;
 pub mod model;
 pub mod prompt;
+mod prune;
 #[cfg(any(feature = "llama", test))]
 mod sample;
 pub mod stream;

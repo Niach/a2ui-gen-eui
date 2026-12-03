@@ -1,0 +1,16 @@
+<a2ui>
+surface("main")
+root = Page(title="Sign in", children=[formCard])
+formCard = Card(title="Account", children=[signInForm])
+signInForm = Form(name="signIn", children=[orgCol, fields, actionsRow], on={submit: Event("sign_in", {email: $/form/email})})
+orgCol = Collapsible(title="Organization", open=true, children=[orgCol_children_0])
+orgCol_children_0 = Stack(direction="vertical", gap="sm", children=[orgCol_children_0_children_0, orgCol_children_0_children_1])
+orgCol_children_0_children_0 = Row(title="Name", value=$/org/name, density="compact")
+orgCol_children_0_children_1 = Row(title="Plan", value=$/org/plan, density="compact")
+fields = Stack(direction="vertical", gap="sm", children=[email, password])
+email = Input(label="Email", name="email", type="email", value=$/form/email)
+password = Input(label="Password", name="password", type="password", value=$/form/password)
+actionsRow = Stack(direction="horizontal", gap="sm", justify="end", children=[cancel, submit])
+cancel = Button(label="Cancel", variant="outline", on={press: Event("cancel")})
+submit = Button(label="Sign in", submit=true)
+</a2ui>

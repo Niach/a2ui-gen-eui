@@ -170,16 +170,6 @@ impl ReplyStream {
     }
 }
 
-/// `reply` without the statements that define `id`.
-pub(crate) fn without_statement(reply: &str, id: &str) -> Option<String> {
-    let mut splitter = StatementSplitter::default();
-    let mut statements = splitter.push(reply);
-    statements.extend(splitter.finish());
-    let before = statements.len();
-    statements.retain(|s| !matches!(StatementKind::of(s), StatementKind::Component { id: i } if i == id));
-    (statements.len() < before).then(|| format!("<a2ui>\n{}\n</a2ui>", statements.join("\n")))
-}
-
 impl Catalog {
     /// Opens a stream on a reply.
     pub fn open_stream(&self) -> ReplyStream {
